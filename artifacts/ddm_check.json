@@ -1,0 +1,25 @@
+{
+  "runs": 100,
+  "stream_length": 3000,
+  "stationary_false_alarm_rate_by_error_rate": {
+    "0.01": 0.68,
+    "0.02": 0.51,
+    "0.05": 0.34,
+    "0.1": 0.25
+  },
+  "abrupt_5_to_40pct": {
+    "change_at": 1500,
+    "median_delay": 36.5,
+    "p90_delay": 71.2,
+    "runs_with_flag_before_change": 36,
+    "missed": 0
+  },
+  "environment": {
+    "python": "3.13.18",
+    "platform": "Linux-6.18.44-fc-v1607-x86_64-with-glibc2.39",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "pandas": "3.0.5",
+    "scikit-learn": "1.9.1"
+  }
+}

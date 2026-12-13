@@ -1,6 +1,8 @@
 {
   "nb": {
     "calibrator": "isotonic",
+    "accuracy": 0.9878,
+    "f1": 0.9881,
     "raw_ece": 0.0097,
     "cal_ece": 0.0026,
     "raw_mce": 0.4879,
@@ -10,6 +12,8 @@
   },
   "logreg": {
     "calibrator": "isotonic",
+    "accuracy": 0.9887,
+    "f1": 0.989,
     "raw_ece": 0.036,
     "cal_ece": 0.0039,
     "raw_mce": 0.2967,
@@ -19,11 +23,21 @@
   },
   "svm": {
     "calibrator": "isotonic",
+    "accuracy": 0.9926,
+    "f1": 0.9927,
     "raw_ece": 0.4203,
     "cal_ece": 0.0036,
     "raw_mce": 0.7603,
     "cal_mce": 0.4382,
     "raw_auc": 0.9998,
     "cal_auc": 0.9998
+  },
+  "environment": {
+    "python": "3.13.18",
+    "platform": "Linux-6.18.44-fc-v1607-x86_64-with-glibc2.39",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "pandas": "3.0.5",
+    "scikit-learn": "1.9.1"
   }
 }

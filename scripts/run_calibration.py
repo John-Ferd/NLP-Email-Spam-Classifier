@@ -3,7 +3,7 @@
 Writes artifacts/calibration_comparison.json and artifacts/reliability_svm.png.
 """
 from _common import parse_args
-from sklearn.metrics import roc_auc_score
+from sklearn.metrics import accuracy_score, f1_score, roc_auc_score
 
 from spamguard.evaluate import expected_calibration_error, max_calibration_error, reliability_plot
 from spamguard.pipeline import ARTIFACTS, fit_base, fit_calibrator, get_splits, halve_cal, load_config, save_json
@@ -21,8 +21,11 @@ for kind in ("nb", "logreg", "svm"):
     cal, cal_name, _ = fit_calibrator(cfg, fitted, cal_a)
     raw = fitted.scores(splits.test["text"])
     p = cal.predict_proba(raw)
+    pred = fitted.model.predict(splits.test["text"].tolist())
     rows[kind] = {
         "calibrator": cal_name,
+        "accuracy": round(accuracy_score(y, pred), 4),
+        "f1": round(f1_score(y, pred), 4),
         "raw_ece": round(expected_calibration_error(y, raw, n_bins), 4),
         "cal_ece": round(expected_calibration_error(y, p, n_bins), 4),
         "raw_mce": round(max_calibration_error(y, raw, n_bins), 4),

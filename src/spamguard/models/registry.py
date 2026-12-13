@@ -37,7 +37,7 @@ def build_model(kind: str = "nb", alpha: float = 1.0, C: float = 1.0) -> Pipelin
         return Pipeline([("vec", build_tfidf_union()),
                          ("clf", LogisticRegression(C=C, max_iter=2000))])
     if kind == "svm":
-        return Pipeline([("vec", build_tfidf_union()), ("clf", LinearSVC(C=C))])
+        return Pipeline([("vec", build_tfidf_union()), ("clf", LinearSVC(C=C, max_iter=20_000))])
     raise ValueError(f"unknown model kind {kind!r}")
 
 
