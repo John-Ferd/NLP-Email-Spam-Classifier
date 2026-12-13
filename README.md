@@ -17,7 +17,7 @@ Everything below is reproducible from the scripts in this repo on the public Enr
 
 ---
 
-> **Project history:** first built in 2025. In November 2026 it was rebuilt into a tested, reproducible package and published here, so the commit history starts then. All numbers in this README come from this published version.
+> **Project history:** first built in 2025. The core SpamGuard modules were first committed here in June 2026; in November 2026 the repo was restructured into the tested, reproducible package you see now. All numbers in this README come from the current version.
 
 ## TL;DR — headline results (real numbers, Enron-Spam, n ≈ 33,665)
 
@@ -112,9 +112,9 @@ flowchart LR
 │   ├── conformal.py               ← split + Mondrian conformal, coverage              [Tier 2]
 │   ├── drift.py                   ← DDM (from scratch), streaming AUC, coverage canary [Tier 2]
 │   └── pipeline.py                ← shared config / data / fitting plumbing for the scripts
-├── scripts/                       ← train.py · run_calibration.py · run_conformal.py · run_drift.py
+├── scripts/                       ← train.py · run_calibration.py · run_conformal.py · run_drift.py · run_ddm_check.py
 ├── artifacts/                     ← every JSON result and figure quoted in this README
-└── tests/                         ← 15 tests: NB parity, conformal coverage, τ* optimality, DDM, parser, ...
+└── tests/                         ← 17 tests: NB parity, conformal coverage, τ* optimality, DDM, parser, ...
 ```
 
 ---
@@ -177,6 +177,8 @@ Real Enron numbers, from-scratch NB, raw vs. calibrated on the held-out test spl
 | **MCE** | 0.488 | **0.216** |
 | precision @ 99% recall | 0.983 | 0.983 |
 | FPR @ 99% TPR | 0.017 | 0.023 |
+
+For reference, accuracy and F1 at each model's own decision rule on the same 6,733-email test split: Naive Bayes **98.78% / 0.988**, Logistic Regression **98.87% / 0.989**, linear SVM **99.26% / 0.993** (`artifacts/train_metrics.json`, `artifacts/calibration_comparison.json`). They are reported so they can be checked, not because they are the point.
 
 The headline: calibration cuts ECE ~3.7× and more than halves the worst-bin error (MCE), while ROC-AUC is essentially unchanged — exactly what the theory predicts (next section). (`artifacts/train_metrics.json`)
 
@@ -303,7 +305,7 @@ drift    when  pₜ + sₜ ≥ p_min + 3·s_min     (the canonical 2σ / 3σ rul
 with a 100-sample warm-up so the variance estimate settles before detection arms. Two honest notes on this detector:
 
 - **A bug fixed along the way:** the comparisons originally used `≥`, so a perfect classifier (error rate and std both 0) satisfied `0 ≥ 0 + 3·0` and flagged "drift" every 100 samples. They are now strict (`>`), with a regression test (`tests/test_drift.py`).
-- **DDM false-alarms often on long stationary streams.** On simulated 3,000-step streams with a constant error rate, at least one false drift flag appeared in 68%, 51%, 34% and 25% of 100 runs at error rates of 1%, 2%, 5% and 10%. On an abrupt jump from 5% to 40% error it fires a median of 56 samples after the change. On the Enron stream below it raised no flag before the change point, but it should be read as a tripwire to investigate, not a calibrated test.
+- **DDM false-alarms often on long stationary streams.** On simulated 3,000-step streams with a constant error rate, at least one false drift flag appeared in 68%, 51%, 34% and 25% of 100 runs at error rates of 1%, 2%, 5% and 10%. On an abrupt jump from 5% to 40% error it fires a median of 37 samples after the change (90th percentile 71), though 36 of those 100 runs also raised a false flag before the change (`artifacts/ddm_check.json`, reproduced by `make ddm`). On the Enron stream below it raised no flag before the change point, but it should be read as a tripwire to investigate, not a calibrated test.
 
 **The result — and the finding the whole project is built to surface:**
 
@@ -340,11 +342,12 @@ pip install -e ".[dev]"            # or:  make setup
 make data
 
 # 3. Reproduce everything
-make test          # 15 tests: NB↔sklearn parity, conformal coverage, τ* optimality, DDM, parser
+make test          # 17 tests: NB↔sklearn parity, conformal coverage, τ* optimality, DDM, parser
 make train         # base model + calibration; writes artifacts/train_metrics.json + reliability.png
 make calibrate     # nb vs logreg vs svm calibration comparison; writes reliability_svm.png
 make conformal     # split + Mondrian coverage on test, plus 30 repeated calibration draws
 make drift         # the drift experiment; writes drift_auc.png + drift_coverage.png
+make ddm           # DDM false-alarm rate and detection delay on simulated streams; writes ddm_check.json
 make all           # train + calibrate + conformal + drift (~4 minutes on a laptop CPU)
 
 # offline smoke test, no download required (synthetic data):

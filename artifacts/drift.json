@@ -11,5 +11,13 @@
     3590,
     3804
   ],
-  "threshold": 0.9091
+  "threshold": 0.9091,
+  "environment": {
+    "python": "3.13.18",
+    "platform": "Linux-6.18.44-fc-v1607-x86_64-with-glibc2.39",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "pandas": "3.0.5",
+    "scikit-learn": "1.9.1"
+  }
 }
