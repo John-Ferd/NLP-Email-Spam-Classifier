@@ -8,7 +8,9 @@ Brier score, Expected Calibration Error (ECE) and Maximum Calibration Error
 
 ECE is mass-weighted, so it can look good while a sparsely populated,
 high-confidence bin is badly wrong. MCE reports that worst bin, which is why
-both are reported.
+both are reported. A bin holding one or two emails has a gap that is mostly
+noise, though, so MCE is taken only over bins with at least ``min_count``
+emails (``calibration.mce_min_count`` in the config).
 """
 from __future__ import annotations
 
@@ -43,10 +45,20 @@ def expected_calibration_error(y, p, n_bins: int = 15) -> float:
     return float(np.sum(count[m] / count.sum() * np.abs(freq[m] - conf[m])))
 
 
-def max_calibration_error(y, p, n_bins: int = 15) -> float:
-    """MCE = max_k |freq_k - conf_k| over non-empty bins."""
+def max_calibration_error(y, p, n_bins: int = 15, min_count: int = 1) -> float:
+    """MCE = max_k |freq_k - conf_k| over bins holding at least ``min_count`` points.
+
+    With ``min_count=1`` this is the textbook MCE over all non-empty bins. On a
+    near-separable problem most bins in the middle of [0, 1] hold a handful of
+    points, and their gaps are dominated by sampling noise (a bin with one email
+    has a gap of either its confidence or one minus it). Requiring a minimum
+    count makes MCE measure miscalibration rather than that noise. Returns NaN
+    if no bin qualifies.
+    """
     conf, freq, count = calibration_table(y, p, n_bins)
-    m = count > 0
+    m = count >= max(1, min_count)
+    if not m.any():
+        return float("nan")
     return float(np.max(np.abs(freq[m] - conf[m])))
 
 
@@ -66,37 +78,49 @@ def fpr_at_tpr(y, p, tpr_target: float = 0.99) -> float:
     return float(fpr[np.argmax(tpr >= tpr_target)])
 
 
-def summarize(y, p, n_bins: int = 15) -> dict:
+def summarize(y, p, n_bins: int = 15, mce_min_count: int = 1) -> dict:
     """All reported metrics for one set of probabilities."""
     return {
         "roc_auc": round(float(roc_auc_score(y, p)), 4),
         "pr_auc": round(float(average_precision_score(y, p)), 4),
         "brier": round(float(brier_score_loss(y, p)), 4),
         "ece": round(expected_calibration_error(y, p, n_bins), 4),
-        "mce": round(max_calibration_error(y, p, n_bins), 4),
+        "mce": round(max_calibration_error(y, p, n_bins, mce_min_count), 4),
+        "mce_all_bins": round(max_calibration_error(y, p, n_bins), 4),
         "precision_at_99_recall": round(precision_at_recall(y, p, 0.99), 4),
         "fpr_at_99_tpr": round(fpr_at_tpr(y, p, 0.99), 4),
     }
 
 
-def reliability_plot(curves: dict, path, n_bins: int = 15, title: str = "Reliability diagram"):
-    """Save a reliability diagram. ``curves`` maps label -> (y, p)."""
+def reliability_plot(curves: dict, path, n_bins: int = 15, title: str = "Reliability diagram",
+                     min_count: int = 1):
+    """Save a reliability diagram. ``curves`` maps label -> (y, p).
+
+    Bins holding fewer than ``min_count`` points are drawn as hollow markers:
+    their observed frequency is too noisy to read as miscalibration (the same
+    rule ``max_calibration_error`` uses).
+    """
     import matplotlib
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    fig, ax = plt.subplots(figsize=(5, 5))
+    fig, ax = plt.subplots(figsize=(5, 6))
     ax.plot([0, 1], [0, 1], "k--", lw=1, label="perfect calibration")
     for label, (y, p) in curves.items():
         conf, freq, count = calibration_table(y, p, n_bins)
         m = count > 0
+        big = count >= max(1, min_count)
         ece = expected_calibration_error(y, p, n_bins)
-        ax.plot(conf[m], freq[m], "o-", label=f"{label} (ECE {ece:.3f})")
+        (line,) = ax.plot(conf[m], freq[m], "-", lw=1, alpha=0.6)
+        ax.plot(conf[big], freq[big], "o", color=line.get_color(), label=f"{label} (ECE {ece:.3f})")
+        ax.plot(conf[m & ~big], freq[m & ~big], "o", mfc="none", color=line.get_color())
+    if min_count > 1:
+        ax.plot([], [], "o", mfc="none", color="gray", label=f"hollow: bin with < {min_count} emails")
     ax.set_xlabel("Mean predicted P(spam)")
     ax.set_ylabel("Observed spam frequency")
     ax.set_title(title)
-    ax.legend(loc="upper left", fontsize=8)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.13), fontsize=8, frameon=False)
     fig.tight_layout()
     fig.savefig(path, dpi=130)
     plt.close(fig)
