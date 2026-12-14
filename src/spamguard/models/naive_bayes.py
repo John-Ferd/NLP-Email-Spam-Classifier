@@ -1,10 +1,9 @@
 """
 From-scratch Multinomial Naive Bayes.
 
-This is the implementation behind the resume line "implemented Naive Bayes from
-scratch and validated against the scikit-learn reference." The validation is an
-actual test (``tests/test_naive_bayes_parity.py``) asserting that our
-``predict_log_proba`` matches ``sklearn.naive_bayes.MultinomialNB`` to ~1e-9.
+Validated against the scikit-learn reference implementation by a test
+(``tests/test_naive_bayes_parity.py``) asserting that our ``predict_log_proba``
+matches ``sklearn.naive_bayes.MultinomialNB`` to ~1e-9.
 
 Math (multinomial event model, Laplace/Lidstone smoothing alpha):
 

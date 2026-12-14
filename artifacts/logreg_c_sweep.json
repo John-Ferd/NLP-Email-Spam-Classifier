@@ -1,0 +1,25 @@
+{
+  "C=1": {
+    "raw_ece": 0.036,
+    "mean_p_spam_emails": 0.955,
+    "mean_p_ham_emails": 0.054
+  },
+  "C=10": {
+    "raw_ece": 0.0121,
+    "mean_p_spam_emails": 0.982,
+    "mean_p_ham_emails": 0.024
+  },
+  "C=100": {
+    "raw_ece": 0.0037,
+    "mean_p_spam_emails": 0.99,
+    "mean_p_ham_emails": 0.015
+  },
+  "environment": {
+    "python": "3.13.18",
+    "platform": "Linux-6.18.44-fc-v1607-x86_64-with-glibc2.39",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "pandas": "3.0.5",
+    "scikit-learn": "1.9.1"
+  }
+}

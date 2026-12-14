@@ -13,6 +13,7 @@ model:
 calibration:
   methods: [platt, isotonic, temperature]
   n_bins: 15
+  mce_min_count: 50   # MCE ignores bins with fewer emails (their gaps are sampling noise)
 
 costs:                # each entry is one cost matrix to analyze
   - {c_fp: 10, c_fn: 1}

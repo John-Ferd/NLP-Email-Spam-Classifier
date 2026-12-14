@@ -23,6 +23,7 @@ raw = fitted.scores(splits.test["text"])
 p = cal.predict_proba(raw)
 pred = fitted.model.predict(splits.test["text"].tolist())  # the model's own decision rule
 n_bins = cfg["calibration"]["n_bins"]
+mce_min = cfg["calibration"]["mce_min_count"]
 
 out = {
     "model": fitted.kind,
@@ -30,10 +31,11 @@ out = {
     "test_accuracy": round(accuracy_score(y, pred), 4),
     "test_f1": round(f1_score(y, pred), 4),
     "calibrator_ece_on_cal_a": {k: round(v, 4) for k, v in cal_table.items()},
-    "test_raw": summarize(y, raw, n_bins),
-    "test_calibrated": summarize(y, p, n_bins),
+    "test_raw": summarize(y, raw, n_bins, mce_min),
+    "test_calibrated": summarize(y, p, n_bins, mce_min),
     "costs": [analyze_costs(y, p, c["c_fp"], c["c_fn"]).as_dict() for c in cfg["costs"]],
 }
 save_json(out, "train_metrics.json")
 reliability_plot({f"{fitted.kind} raw": (y, raw), f"{fitted.kind} + {cal_name}": (y, p)},
-                 ARTIFACTS / "reliability.png", n_bins, title=f"{fitted.kind}: before/after calibration")
+                 ARTIFACTS / "reliability.png", n_bins, title=f"{fitted.kind}: before/after calibration",
+                 min_count=mce_min)

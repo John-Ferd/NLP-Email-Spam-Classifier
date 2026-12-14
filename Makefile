@@ -2,10 +2,11 @@ PY ?= python
 DATA_URL = https://raw.githubusercontent.com/MWiechmann/enron_spam_data/master/enron_spam_data.zip
 RUN = cd scripts && $(PY)
 
-.PHONY: setup data test train calibrate conformal drift ddm all smoke lint
+.PHONY: setup data test train calibrate csweep conformal drift ddm all smoke lint
 
-setup:
-	$(PY) -m pip install -e ".[dev]"
+setup:   # exact versions used for the reported results
+	$(PY) -m pip install -r requirements-lock.txt
+	$(PY) -m pip install --no-deps -e .
 
 data:
 	mkdir -p data
@@ -21,6 +22,9 @@ train:
 calibrate:
 	$(RUN) run_calibration.py
 
+csweep:   # LogReg raw calibration vs L2 strength (C = 1, 10, 100)
+	$(RUN) run_logreg_c_sweep.py
+
 conformal:
 	$(RUN) run_conformal.py
 
@@ -30,7 +34,7 @@ drift:
 ddm:   # DDM false-alarm rate and delay on simulated streams; no download needed
 	$(RUN) run_ddm_check.py
 
-all: train calibrate conformal drift ddm
+all: train calibrate csweep conformal drift ddm
 
 smoke:   # synthetic data; writes to .smoke-artifacts/ so real results are untouched
 	cd scripts && SPAMGUARD_ARTIFACTS=../.smoke-artifacts $(PY) train.py --smoke

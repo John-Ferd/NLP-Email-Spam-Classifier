@@ -14,6 +14,7 @@ splits = get_splits(cfg, args.smoke)
 cal_a, _ = halve_cal(splits, cfg["data"]["seed"])
 y = splits.test["label"].to_numpy()
 n_bins = cfg["calibration"]["n_bins"]
+mce_min = cfg["calibration"]["mce_min_count"]
 
 rows = {}
 for kind in ("nb", "logreg", "svm"):
@@ -28,12 +29,15 @@ for kind in ("nb", "logreg", "svm"):
         "f1": round(f1_score(y, pred), 4),
         "raw_ece": round(expected_calibration_error(y, raw, n_bins), 4),
         "cal_ece": round(expected_calibration_error(y, p, n_bins), 4),
-        "raw_mce": round(max_calibration_error(y, raw, n_bins), 4),
-        "cal_mce": round(max_calibration_error(y, p, n_bins), 4),
+        "raw_mce": round(max_calibration_error(y, raw, n_bins, mce_min), 4),
+        "cal_mce": round(max_calibration_error(y, p, n_bins, mce_min), 4),
+        "raw_mce_all_bins": round(max_calibration_error(y, raw, n_bins), 4),
+        "cal_mce_all_bins": round(max_calibration_error(y, p, n_bins), 4),
         "raw_auc": round(roc_auc_score(y, raw), 4),
         "cal_auc": round(roc_auc_score(y, p), 4),
     }
     if kind == "svm":
         reliability_plot({"svm margin (min-max scaled)": (y, raw), f"svm + {cal_name}": (y, p)},
-                         ARTIFACTS / "reliability_svm.png", n_bins, title="SVM: margin vs calibrated")
+                         ARTIFACTS / "reliability_svm.png", n_bins, title="SVM: margin vs calibrated",
+                         min_count=mce_min)
 save_json(rows, "calibration_comparison.json")

@@ -1,6 +1,8 @@
 # SpamGuard
 
-[![CI](https://github.com/John-Ferd/NLP-Email-Spam-Classifier/actions/workflows/ci.yml/badge.svg)](https://github.com/John-Ferd/NLP-Email-Spam-Classifier/actions/workflows/ci.yml) ![Python 3.11](https://img.shields.io/badge/python-3.11-blue)
+[![CI](https://github.com/John-Ferd/NLP-Email-Spam-Classifier/actions/workflows/ci.yml/badge.svg)](https://github.com/John-Ferd/NLP-Email-Spam-Classifier/actions/workflows/ci.yml) ![Python 3.13](https://img.shields.io/badge/python-3.13-blue)
+
+**Summary.** On the public Enron-Spam corpus (33,665 emails), ranking spam above ham is easy: ROC-AUC is at least 0.996 for all three models tried. This project studies what sits on top of the ranking: whether the predicted probabilities are calibrated, which decision threshold minimizes expected cost when the two kinds of error cost different amounts, what distribution-free coverage guarantee conformal prediction gives, and how to detect that the data have drifted. The main empirical finding comes from an injected obfuscation attack: sliding-window ROC-AUC barely moves (0.995 → 0.986) while conformal coverage falls from 0.886 to 0.668, so in this experiment coverage detects the drift and AUC does not. Every number below is produced by the scripts in this repo.
 
 **A spam classifier is a solved problem. The interesting questions begin the moment the classifier has to make a consequential, asymmetric decision in an adversarial, non-stationary world.** SpamGuard is built around those questions: *how confident should we be, what should we do about it, what can we guarantee, and how do we know when the world has moved out from under us?*
 
@@ -17,32 +19,32 @@ Everything below is reproducible from the scripts in this repo on the public Enr
 
 ---
 
-> **Project history:** first built in 2025. The core SpamGuard modules were first committed here in June 2026; in November 2026 the repo was restructured into the tested, reproducible package you see now. All numbers in this README come from the current version.
+> **Project history:** the project began as a local spam-classifier experiment in 2025 and has been extended since. The core SpamGuard modules were first committed here in June 2026; in November–December 2026 the repo was restructured into the tested, reproducible package you see now. All numbers in this README come from the current version.
 
 ## TL;DR — headline results (real numbers, Enron-Spam, n ≈ 33,665)
 
 - **Discrimination is table-stakes and we treat it that way.** Logistic Regression reaches ROC-AUC **0.9994**; even the from-scratch Naive Bayes reaches **0.996** with FPR **1.7%** at 99% recall. These numbers are reported and then set aside.
-- **Probability quality is where models actually differ.** Raw Expected Calibration Error: Naive Bayes **0.010**, LogReg **0.036** (*under*confident: L2 regularization shrinks its logits toward 0), linear SVM **0.420** (its "scores" are margins, not probabilities). A single held-out calibration step drives the SVM to **0.004** — a ~117× improvement — *without changing its AUC at all.*
+- **Probability quality is where models actually differ.** Raw Expected Calibration Error: Naive Bayes **0.010**, LogReg **0.036** (*under*confident: weakening its L2 penalty from C = 1 to C = 100 brings raw ECE down to 0.004), linear SVM **0.420** (its "scores" are margins, not probabilities). A single held-out calibration step drives the SVM to **0.004** — a ~117× improvement — *without changing its AUC at all.*
 - **Calibrated probabilities enable optimal decisions.** Under a 10:1 cost asymmetry (deleting a real email is 10× worse than missing spam), the closed-form Bayes threshold **τ\* = 0.909** cuts expected cost by **39.1%** versus the naive 0.5 threshold.
 - **Conformal prediction delivers its guarantee — on average, which is what it promises.** At a target of 90%, split-conformal coverage averaged over 30 random calibration draws is **91.6%** (≥ 90% ✓). Any *single* draw can land below: the seed-0 draw gives 89.3%. Marginal coverage also hides a gap between classes (spam 89.3% vs ham 93.9% on average), which class-conditional (Mondrian) conformal closes (spam 91.4%).
-- **The drift result is the most important finding in the repo.** Under an injected concept-drift attack, **ROC-AUC barely moves (0.995 → 0.986) while conformal coverage collapses (0.886 → 0.668).** A team monitoring only discrimination would see nothing wrong. Calibration/coverage are *leading* indicators of drift; AUC is a *lagging* one.
+- **The drift result is the most important finding in the repo.** Under an injected concept-drift attack, **ROC-AUC barely moves (0.995 → 0.986) while conformal coverage collapses (0.886 → 0.668).** A team monitoring only discrimination would see little wrong. In this experiment coverage is a sensitive drift signal and AUC is nearly insensitive.
 
 <p align="center"><img src="artifacts/drift_coverage.png" width="48%"> <img src="artifacts/drift_auc.png" width="48%"></p>
 
-*Left: conformal coverage dives the instant the distribution shifts (red line = injected change point). Right: the same event is nearly invisible to AUC for both the frozen and the retrained model.*
+*Left: conformal coverage falls from roughly 0.86–0.91 before the injected change point (red line) to roughly 0.67–0.73 after it. Right: the frozen model's sliding-window AUC stays in a narrow band (about 0.986–0.999) before and after the change; the window-retrained model returns to about 1.0.*
 
 ---
 
 ## Why this project exists
 
-A from-scratch TF-IDF + Naive Bayes spam classifier hitting 98.7% accuracy is a fine first exercise and a weak portfolio signal, because it demonstrates a problem that the field solved two decades ago and that no longer discriminates between candidates. Worse, headline accuracy actively *hides* the questions that matter in production:
+A from-scratch TF-IDF + Naive Bayes spam classifier reaching ~99% accuracy is a standard first exercise: ranking spam above ham is a problem the field solved two decades ago. Headline accuracy also *hides* the questions that matter once a classifier has to make real decisions:
 
 - **Accuracy ignores asymmetry.** In spam, a false positive (a deleted job offer) and a false negative (one more pill ad) are not remotely equal. Accuracy weights them identically. The right object is *expected cost under a cost matrix*, and the right knob is the *decision threshold*, not the model.
 - **A point prediction hides uncertainty.** "Spam, probability 0.91" is only actionable if 0.91 is a real long-run frequency. Most classifiers — including Naive Bayes and any margin-based model — emit numbers that look like probabilities but are not. **Calibration** is what makes the number mean something.
 - **No model is honest about what it doesn't know.** A guarantee like "the true label is in my prediction set 90% of the time, whatever the data distribution" is far stronger than a single confidence score. That is **conformal prediction**, and it is distribution-free and finite-sample.
 - **The world is non-stationary and adversarial.** Spammers actively mutate their messages to evade filters. A model frozen at training time silently rots. **Drift detection** is how you notice — and, as this repo shows, *what* you monitor matters enormously.
 
-These are exactly the competencies that transfer to quantitative finance and ML research: decision-making under asymmetric loss, uncertainty quantification with guarantees, and monitoring a model whose edge decays as the environment adapts. SpamGuard is a spam classifier only on the surface; underneath it is a study of trustworthy probabilistic decision-making.
+The same questions (decisions under asymmetric loss, uncertainty quantification with guarantees, and monitoring a model whose performance decays as its environment changes) arise well beyond spam filtering. SpamGuard is a spam classifier only on the surface; underneath it is a study of trustworthy probabilistic decision-making.
 
 ### What this project is deliberately *not*
 
@@ -77,7 +79,7 @@ Each message carries a real `Date`. It is tempting to sort chronologically and s
 1. **The main train/calibration/test split is stratified-random, not temporal.** A temporal split here leaks the label. (`data.make_splits`)
 2. **The drift experiment uses *controlled injection* with a known ground-truth change point**, because the natural time axis cannot support an honest drift study. Controlled injection is, in fact, the only way to obtain meaningful detector metrics — detection delay and false-alarm rate are only definable against a known change point. (`data.make_drift_stream`)
 
-If an interviewer asks "why didn't you just use the dates?", this is the answer, and it is a stronger answer than any chronological experiment would have been.
+This is also the answer to the natural question "why not just use the dates?".
 
 ---
 
@@ -99,6 +101,7 @@ flowchart LR
 ```
 ├── README.md                      ← this document
 ├── Makefile · pyproject.toml      ← setup / data / test / run targets
+├── requirements-lock.txt          ← exact package versions behind every reported number
 ├── configs/default.yaml           ← every hyperparameter (costs, alpha, drift params, ...)
 ├── src/spamguard/
 │   ├── data.py                    ← loading, stratified splits, confound report, drift injection
@@ -112,9 +115,9 @@ flowchart LR
 │   ├── conformal.py               ← split + Mondrian conformal, coverage              [Tier 2]
 │   ├── drift.py                   ← DDM (from scratch), streaming AUC, coverage canary [Tier 2]
 │   └── pipeline.py                ← shared config / data / fitting plumbing for the scripts
-├── scripts/                       ← train.py · run_calibration.py · run_conformal.py · run_drift.py · run_ddm_check.py
+├── scripts/                       ← train.py · run_calibration.py · run_conformal.py · run_drift.py · run_ddm_check.py · run_logreg_c_sweep.py
 ├── artifacts/                     ← every JSON result and figure quoted in this README
-└── tests/                         ← 17 tests: NB parity, conformal coverage, τ* optimality, DDM, parser, ...
+└── tests/                         ← 18 tests: NB parity, conformal coverage, τ* optimality, DDM, parser, ...
 ```
 
 ---
@@ -153,7 +156,7 @@ log p(t | y=c)   = log( (count_{c,t} + α) / (Σ_t count_{c,t} + α·V) )
 log p(y=c | x)   ∝ log p(y=c) + Σ_t  x_t · log p(t | y=c)
 ```
 
-with the posterior normalised by a log-sum-exp for numerical stability. The resume claim "validated against scikit-learn" is backed by an actual test (`tests/test_naive_bayes_parity.py`) asserting agreement of `predict_log_proba` to **1e-9** across several smoothing values.
+with the posterior normalised by a log-sum-exp for numerical stability. Agreement with scikit-learn's reference implementation is checked by a test (`tests/test_naive_bayes_parity.py`) asserting agreement of `predict_log_proba` to **1e-9** across several smoothing values.
 
 ### 3. Evaluation metrics — and why we don't lead with accuracy
 
@@ -165,7 +168,7 @@ Discrimination metrics describe how well scores *rank* spam above ham; they are 
 The metrics the project actually cares about measure whether the *probabilities* are trustworthy:
 
 - **Brier score** — mean squared error of the probabilistic forecast; a proper scoring rule that (Murphy) decomposes into a calibration term and a refinement term.
-- **Expected Calibration Error (ECE)** and **Maximum Calibration Error (MCE)** — the *average* and *worst-case* gap between confidence and accuracy across probability bins. Both are implemented from scratch (`evaluate.py`). We report **both** deliberately: ECE is mass-weighted and can look great while a sparsely-populated high-confidence bin is badly wrong — which MCE catches.
+- **Expected Calibration Error (ECE)** and **Maximum Calibration Error (MCE)** — the *average* and *worst-case* gap between confidence and accuracy across probability bins. Both are implemented from scratch (`evaluate.py`). We report **both** deliberately: ECE is mass-weighted and can look great while a sparsely-populated high-confidence bin is badly wrong — which MCE catches. A bin holding one or two emails, though, has a gap that is almost pure sampling noise, so MCE here is taken only over bins with at least 50 test emails (`calibration.mce_min_count`); §4 shows why this matters.
 
 Real Enron numbers, from-scratch NB, raw vs. calibrated on the held-out test split:
 
@@ -174,13 +177,13 @@ Real Enron numbers, from-scratch NB, raw vs. calibrated on the held-out test spl
 | ROC-AUC | 0.9961 | 0.9958 |
 | Brier | 0.0110 | 0.0109 |
 | **ECE** | 0.0097 | **0.0026** |
-| **MCE** | 0.488 | **0.216** |
+| **MCE** (bins ≥ 50 emails) | 0.013 | **0.011** |
 | precision @ 99% recall | 0.983 | 0.983 |
 | FPR @ 99% TPR | 0.017 | 0.023 |
 
 For reference, accuracy and F1 at each model's own decision rule on the same 6,733-email test split: Naive Bayes **98.78% / 0.988**, Logistic Regression **98.87% / 0.989**, linear SVM **99.26% / 0.993** (`artifacts/train_metrics.json`, `artifacts/calibration_comparison.json`). They are reported so they can be checked, not because they are the point.
 
-The headline: calibration cuts ECE ~3.7× and more than halves the worst-bin error (MCE), while ROC-AUC is essentially unchanged — exactly what the theory predicts (next section). (`artifacts/train_metrics.json`)
+The headline: calibration cuts ECE ~3.7× while ROC-AUC is essentially unchanged — exactly what the theory predicts (next section). MCE is small before and after because about 98% of test emails fall in the two extreme bins (P(spam) near 0 or near 1), and those bins are already close to calibrated. (`artifacts/train_metrics.json`)
 
 ### 4. Tier 1 — Calibration
 
@@ -192,27 +195,27 @@ The headline: calibration cuts ECE ~3.7× and more than halves the worst-bin err
 - **Temperature scaling:** `p = σ(s / T)`. Platt with the bias fixed to 0 and slope constrained to 1/T — *one* parameter. Appropriate when the score is already a centred logit (a neural net); included for comparison.
 - **Isotonic regression:** `p = m(s)` for the best monotone non-decreasing `m` (pool-adjacent-violators). Non-parametric and flexible, but data-hungry — with few calibration points it overfits. Enron's large calibration split makes it viable.
 
-**Why a scalar transform cannot change AUC** (the question an interviewer *will* ask): ROC-AUC depends only on the *ordering* of scores. Platt and temperature scaling are strictly increasing functions of the score, so they preserve order exactly, hence AUC is unchanged. Isotonic is only *weakly* monotone (it can map distinct scores to a tie), so it can perturb AUC negligibly through ties — which is why the table above shows 0.9961 → 0.9958 rather than an exact match.
+**Why a scalar transform cannot change AUC** (the first question a reader is likely to ask): ROC-AUC depends only on the *ordering* of scores. Platt and temperature scaling are strictly increasing functions of the score, so they preserve order exactly, hence AUC is unchanged. Isotonic is only *weakly* monotone (it can map distinct scores to a tie), so it can perturb AUC negligibly through ties — which is why the table above shows 0.9961 → 0.9958 rather than an exact match.
 
 **The real comparison across all three base models** is where the lesson lands:
 
-| model | raw ECE | calibrated ECE | raw MCE | calibrated MCE | ROC-AUC (raw→cal) |
+| model | raw ECE | calibrated ECE | raw MCE (≥ 50) | calibrated MCE (≥ 50) | ROC-AUC (raw→cal) |
 |---|---|---|---|---|---|
-| `nb` | 0.0097 | 0.0026 | 0.488 | 0.216 | 0.9961 → 0.9958 |
-| `logreg` | 0.0360 | 0.0039 | 0.297 | **0.469** | 0.9994 → 0.9992 |
-| `svm` | **0.420** | **0.0036** | 0.760 | 0.438 | 0.9998 → 0.9998 |
+| `nb` | 0.0097 | 0.0026 | 0.013 | 0.011 | 0.9961 → 0.9958 |
+| `logreg` | 0.0360 | 0.0039 | 0.297 | 0.104 | 0.9994 → 0.9992 |
+| `svm` | **0.420** | **0.0036** | 0.760 | 0.066 | 0.9998 → 0.9998 |
 
-(`artifacts/calibration_comparison.json`. The calibrator is chosen per model by 2-fold cross-validated ECE on the calibration split — scoring each method on the points it was fit on would always pick isotonic — and isotonic won for all three.)
+(`artifacts/calibration_comparison.json`. The calibrator is chosen per model by 2-fold cross-validated ECE on the calibration split — scoring each method on the points it was fit on would always pick isotonic — and isotonic won for all three. MCE columns count only bins with ≥ 50 test emails; the all-bins values are also recorded in the JSON.)
 
-Three things to read off this table, each a talking point:
+Three things to read off this table:
 
-1. **The SVM is the cautionary tale.** Its margin, min-max scaled into [0,1], has ECE **0.420** — wildly miscalibrated, because a margin is not a probability. Calibration repairs it to **0.004** (~117×) while leaving its 0.9998 AUC untouched. *Ranking ≠ calibration*, demonstrated in one row.
-2. **"Logistic regression is calibrated by construction" needs a caveat.** Logistic loss is a proper scoring rule, but the model is fit with L2 regularization (scikit-learn's default `C = 1`, deliberately left untuned). The penalty shrinks the weights, which pulls predicted probabilities toward 0.5, so this LogReg is *under*confident: raw ECE **0.036**, worse than Naive Bayes. Calibration brings it to 0.004. The theory holds for the unpenalized maximum-likelihood fit, not for whatever regularized model you actually ship.
-3. **An honest wrinkle:** isotonic *worsened* LogReg's MCE (0.297 → 0.469). Isotonic's flexibility overfits the sparse high-confidence bins, helping average ECE but hurting the worst case. This is precisely why we report MCE alongside ECE. Pretending this didn't happen would be the wrong call; surfacing it is the right one.
+1. **The SVM is the cautionary tale.** Its margin, min-max scaled into [0,1], has ECE **0.420** — wildly miscalibrated, because a margin is not a probability. Calibration repairs it to **0.004** (~117×), and its worst well-populated bin goes from a 0.76 gap to 0.07, while its 0.9998 AUC is untouched. *Ranking ≠ calibration*, demonstrated in one row.
+2. **"Logistic regression is calibrated by construction" needs a caveat.** Logistic loss is a proper scoring rule, but the model is fit with L2 regularization (scikit-learn's default `C = 1`, deliberately left untuned). The penalty shrinks the weights, which pulls predicted probabilities toward 0.5, so this LogReg is *under*confident: raw ECE **0.036**, worse than Naive Bayes. Weakening the penalty confirms this explanation: raw ECE falls to 0.012 at C = 10 and 0.004 at C = 100, as the mean predicted spam probability of spam emails rises from 0.955 to 0.990 (`artifacts/logreg_c_sweep.json`, `make csweep`). Calibration brings the C = 1 model to 0.004. The theory holds for the unpenalized maximum-likelihood fit, not for whatever regularized model you actually ship.
+3. **A result that turned out to be noise.** An earlier version of this README reported that isotonic calibration *worsened* LogReg's MCE (0.297 → 0.469) and attributed it to isotonic overfitting sparse bins. The 0.469 came from bins holding a handful of emails, and textbook MCE over all bins did not even reproduce across machines (for calibrated NB: 0.216 on one, 0.570 on another; see [Reproducibility](#reproducibility)). Counting only bins with ≥ 50 emails, calibration *improves* LogReg's worst bin (0.297 → 0.104). The lesson is about the metric: a maximum over bins is only as reliable as its least-populated bin.
 
 <p align="center"><img src="artifacts/reliability_svm.png" width="46%"> <img src="artifacts/reliability.png" width="46%"></p>
 
-*Left: the SVM margin (blue) is far from the diagonal; isotonic calibration (orange) pulls it onto it. Right: NB before/after isotonic — note the well-populated bins near 0 and 1 are well-calibrated; the mid-confidence wiggle is sparse-bin noise carrying little mass, which is why mass-weighted ECE stays low.*
+*Filled markers are bins with ≥ 50 test emails; hollow markers are sparser bins whose observed frequency is mostly noise. Left: the SVM margin (blue) puts 3,021 emails at a predicted 0.24 that are almost all spam; after isotonic calibration (orange) every well-populated bin lies close to the diagonal. Right: Naive Bayes before and after isotonic calibration. The well-populated bins near 0 and 1 are already close to the diagonal; the zigzag in between comes from sparse bins carrying little mass, which is why mass-weighted ECE stays low.*
 
 ### 5. Tier 1 — Cost-sensitive decisions
 
@@ -266,7 +269,7 @@ For binary spam this yields four possible sets, and their operational meaning is
 
 **Marginal vs. class-conditional.** Plain split conformal guarantees coverage *averaged over classes*, which can silently under-cover the minority or harder class. `MondrianConformal` runs step 2 *per class*, guaranteeing coverage *within* each class — the right notion when false negatives and false positives are valued differently.
 
-Real Enron numbers (calibrated NB; the calibration split is **halved** so the conformal quantile is fit on data disjoint from the probability-calibration data — clean hygiene that an interviewer should probe for):
+Real Enron numbers (calibrated NB; the calibration split is **halved** so the conformal quantile is fit on data disjoint from the probability-calibration data — clean hygiene that is easy to get wrong):
 
 | quantity | split (marginal) | Mondrian (class-conditional) |
 |---|---|---|
@@ -324,7 +327,7 @@ Read the two figures at the [top of this document](#tldr--headline-results-real-
 
 > **The obfuscation barely dents the model's *ranking* (AUC 0.995 → 0.986) but collapses its *probabilities* (coverage 0.886 → 0.668).**
 
-This is not a bug; it is the lesson. AUC is a ranking statistic and is remarkably robust — the frozen model still sorts most obfuscated spam above most ham, so a dashboard tracking only AUC would report "all clear." But the *scores* decay: obfuscated spam gets lower spam-probability, so at the cost-optimal threshold τ\* = 0.909 those emails slip below the line, decision-errors rise, DDM fires, and conformal coverage craters. **Calibration- and coverage-based monitoring are leading indicators of drift; discrimination metrics are lagging ones.** That single, defensible, slightly counterintuitive result is the strongest thing in the repo and the cleanest justification for the project's entire framing.
+This is not a bug; it is the lesson. AUC is a ranking statistic and is remarkably robust — the frozen model still sorts most obfuscated spam above most ham, so a dashboard tracking only AUC would report "all clear." But the *scores* decay: obfuscated spam gets lower spam-probability, so at the cost-optimal threshold τ\* = 0.909 those emails slip below the line, decision-errors rise, DDM fires, and conformal coverage craters. **In this experiment, coverage-based monitoring is a sensitive drift signal and discrimination metrics are nearly insensitive.** This is one controlled experiment with one kind of drift, not a general law, but it is the clearest argument for the project's framing: what you monitor decides whether you notice.
 
 #### The scope boundary: detection, not adaptation
 
@@ -335,20 +338,21 @@ The drift layer *detects and quantifies* damage; it does not *adapt*. The natura
 ## How to run
 
 ```bash
-# 1. Install (this environment requires the PEP 668 override; on a normal venv, drop the flag)
-pip install -e ".[dev]"            # or:  make setup
+# 1. Install the exact versions behind the reported numbers (Python 3.13, ideally in a fresh venv)
+make setup         # pip install -r requirements-lock.txt, then the package itself
 
 # 2. Get the data (downloads + unzips the consolidated Enron-Spam CSV)
 make data
 
 # 3. Reproduce everything
-make test          # 17 tests: NB↔sklearn parity, conformal coverage, τ* optimality, DDM, parser
+make test          # 18 tests: NB↔sklearn parity, conformal coverage, τ* optimality, DDM, parser
 make train         # base model + calibration; writes artifacts/train_metrics.json + reliability.png
 make calibrate     # nb vs logreg vs svm calibration comparison; writes reliability_svm.png
+make csweep        # LogReg raw calibration vs L2 strength; writes logreg_c_sweep.json
 make conformal     # split + Mondrian coverage on test, plus 30 repeated calibration draws
 make drift         # the drift experiment; writes drift_auc.png + drift_coverage.png
 make ddm           # DDM false-alarm rate and detection delay on simulated streams; writes ddm_check.json
-make all           # train + calibrate + conformal + drift (~4 minutes on a laptop CPU)
+make all           # everything above except test (about 7 minutes on a 2-core machine)
 
 # offline smoke test, no download required (synthetic data):
 make smoke
@@ -358,7 +362,7 @@ All knobs — the cost matrix, the conformal `alpha`, the drift parameters, the 
 
 ---
 
-## Anticipated hard questions (and honest answers)
+## Common questions
 
 - **"Your accuracy is 99%+. Isn't this trivial?"** Yes — and that's the premise. Ranking spam is solved; the project is about calibration, asymmetric-cost decisions, coverage guarantees, and drift, none of which accuracy measures.
 - **"Why not split by date to study drift?"** Because on Enron the label and the date are confounded (all ham 2000–02, all spam 04–05); a temporal split leaks the label and any "drift" would be that leakage. Controlled injection with a known change point is the only way to get honest detection metrics.
@@ -368,7 +372,26 @@ All knobs — the cost matrix, the conformal `alpha`, the drift parameters, the 
 - **"Your seed-0 coverage is 89.3%, below the 90% target. Is the method broken?"** No. The guarantee is in expectation over the calibration draw; over 30 draws the mean is 91.6%. A single draw below target is expected some of the time.
 - **"Why use Mondrian?"** Split conformal under-covered spam (0.893 on average vs 0.939 for ham). Mondrian's per-class quantile lifts spam coverage to 0.914.
 - **"Did you reuse the calibration set for conformal?"** No — the calibration split is halved: one half fits the probability calibrator, the other fits the conformal quantile, keeping the scoring function independent of the threshold data.
-- **"Your AUC barely dropped under drift — so is the detector even working?"** That *is* the result: AUC is a lagging indicator. Coverage collapsed 0.886 → 0.668 and DDM fired at delay 590. The point is to monitor the sensitive signal, not the robust one.
+- **"Your AUC barely dropped under drift — so is the detector even working?"** That *is* the result: AUC is nearly insensitive to this drift. Coverage collapsed 0.886 → 0.668 and DDM fired at delay 590. The point is to monitor the sensitive signal, not the robust one.
+
+## Reproducibility
+
+Every number in this README was produced in the reference environment recorded in each results file: Python 3.13.18 with the versions in `requirements-lock.txt`, on Linux x86-64. To see how much depends on the machine, the pipeline was also run on a second machine (an Intel i7-13620H laptop running a Linux VM with an older glibc) with the same pinned versions and the same data file (identical MD5):
+
+| quantity | reference | second machine |
+|---|---|---|
+| drift experiment (all of §7) | | identical |
+| DDM simulation (`ddm_check.json`) | | identical |
+| NB test accuracy / F1 | 98.78% / 0.988 | identical |
+| NB raw → calibrated ECE | 0.0097 → 0.0026 | 0.0097 → 0.0028 |
+| SVM raw → calibrated ECE | 0.420 → 0.0036 | 0.419 → 0.0038 |
+| LogReg raw ECE | 0.036 | 0.035 |
+| split-conformal coverage, mean of 30 draws | 0.916 | 0.917 |
+| cost savings at τ\* vs 0.5 (10:1 costs) | 39.1% | 37.6% |
+| calibrated MCE, bins ≥ 50 emails (NB / LogReg / SVM) | 0.011 / 0.104 / 0.066 | 0.024 / 0.073 / 0.067 |
+| calibrated MCE, all bins (NB) | 0.216 | 0.570 |
+
+The differences come from floating-point results that differ in the last digits between the two platforms; the exact source was not isolated (disabling AVX-512 on the reference machine did not change its results). Isotonic regression is piecewise constant, so a tiny change in a score can move a whole step, and every email on it, across a bin edge or a decision threshold. Averages such as AUC, ECE and coverage barely notice. Quantities defined by a single bin or a single threshold, such as MCE or the cost at exactly 0.5, can move noticeably. The conclusions in this README do not depend on those.
 
 ## Honest limitations
 
@@ -377,6 +400,19 @@ All knobs — the cost matrix, the conformal `alpha`, the drift parameters, the 
 - Character n-grams are presented as a **partial** robustness measure (good against segmentation, weak against substitution), not a defense.
 - Drift is **detected, not adapted to** — by explicit design choice, not omission.
 - DDM has a high false-alarm rate on long stationary streams (see §7); a production monitor would need a detector with a controlled false-alarm rate.
+- Quantities defined by a single bin or a single threshold vary across machines (see [Reproducibility](#reproducibility)).
+
+## How to cite
+
+```bibtex
+@misc{ferdinand2026spamguard,
+  author       = {Ferdinand, Johnathan},
+  title        = {{SpamGuard}: Calibration, Cost-Sensitive Decisions, Conformal Prediction and Drift Detection for a Spam Classifier},
+  year         = {2026},
+  howpublished = {\url{https://github.com/John-Ferd/NLP-Email-Spam-Classifier}},
+  note         = {GitHub repository}
+}
+```
 
 ## References
 
@@ -391,4 +427,4 @@ All knobs — the cost matrix, the conformal `alpha`, the drift parameters, the 
 
 ---
 
-*SpamGuard is a study in trustworthy probabilistic decision-making that happens to use spam as its substrate. The spam is incidental; the calibration, the cost-aware threshold, the coverage guarantee, and the leading-vs-lagging drift signal are the point.*
+*SpamGuard is a study in trustworthy probabilistic decision-making that happens to use spam as its substrate. The spam is incidental; the calibration, the cost-aware threshold, the coverage guarantee, and the choice of which drift signal to watch are the point.*
