@@ -13,7 +13,8 @@
     "pr_auc": 0.9936,
     "brier": 0.011,
     "ece": 0.0097,
-    "mce": 0.4879,
+    "mce": 0.0131,
+    "mce_all_bins": 0.4879,
     "precision_at_99_recall": 0.9835,
     "fpr_at_99_tpr": 0.0172
   },
@@ -22,7 +23,8 @@
     "pr_auc": 0.9928,
     "brier": 0.0109,
     "ece": 0.0026,
-    "mce": 0.2162,
+    "mce": 0.0114,
+    "mce_all_bins": 0.2162,
     "precision_at_99_recall": 0.9826,
     "fpr_at_99_tpr": 0.023
   },
